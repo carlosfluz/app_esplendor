@@ -162,19 +162,24 @@ class FlowJsonBuilder
         ];
     }
 
-    /** Um dropdown por item, com as opções próprias do item. */
+    /**
+     * Um grupo de opções (radio) por item, todos visíveis na mesma tela,
+     * no mesmo estilo da tela de avarias. Uma escolha por item.
+     */
     private function telasStatus(array $def): array
     {
         $telas = [];
         foreach ($this->blocos($def, self::ITENS_POR_TELA_STATUS) as $n => [$titulo, $itens]) {
             $id = $this->idTelaItens($n);
-            $filhos = [];
+            $filhos = [
+                ['type' => 'TextBody', 'text' => 'Marque a situação de cada item.'],
+            ];
             foreach ($itens as $item) {
                 $campo = 's_'.$item['id'];
                 $filhos[] = [
-                    'type' => 'Dropdown',
+                    'type' => 'RadioButtonsGroup',
                     'name' => $campo,
-                    'label' => $this->cortar($item['rotulo_curto'], self::LIM_LABEL_INPUT),
+                    'label' => $this->cortar($item['rotulo_curto'], self::LIM_LABEL_GRUPO),
                     'required' => true,
                     'data-source' => array_map(fn ($op) => [
                         'id' => $op['id'],
