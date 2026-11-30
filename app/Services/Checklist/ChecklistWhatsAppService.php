@@ -112,8 +112,10 @@ class ChecklistWhatsAppService
     {
         $interativo = $mensagem['interactive'];
 
-        if ($interativo['type'] === 'button_reply'
-            && preg_match('/^tipo:(entrega|devolucao):(\d+)$/', $interativo['button_reply']['id'], $m)) {
+        if (
+            $interativo['type'] === 'button_reply'
+            && preg_match('/^tipo:(entrega|devolucao):(\d+)$/', $interativo['button_reply']['id'], $m)
+        ) {
             $this->abrirChecklist($vistoriador, (int) $m[2], TipoChecklist::from($m[1]));
 
             return;
@@ -212,7 +214,7 @@ class ChecklistWhatsAppService
                 'resposta_bruta' => $resposta,
             ]);
 
-            $checklist->respostas()->createMany(array_map(fn ($r) => [
+            $checklist->respostas()->createMany(array_map(fn($r) => [
                 'checklist_item_id' => $r['item_id'],
                 'valor' => $r['valor'],
                 'nao_conforme' => $r['nao_conforme'],
@@ -248,7 +250,7 @@ class ChecklistWhatsAppService
             "{$c->veiculo->placa} · {$c->tipo->rotulo()} · {$c->concluido_em->format('d/m/Y H:i')}",
         ];
         if ($c->km !== null) {
-            $linhas[] = 'KM: '.number_format($c->km, 0, ',', '.');
+            $linhas[] = 'KM: ' . number_format($c->km, 0, ',', '.');
         }
         if ($c->horimetro !== null) {
             $linhas[] = "Horímetro: {$c->horimetro}";
@@ -263,7 +265,7 @@ class ChecklistWhatsAppService
             $linhas[] = "⚠️ *{$nc->count()} item(ns) com problema:*";
             foreach ($nc as $r) {
                 $opcao = collect($r->item->opcoes ?? [])->firstWhere('id', $r->valor)['titulo'] ?? null;
-                $linhas[] = '• '.trim(($r->item->codigo ? $r->item->codigo.' ' : '').$r->item->rotulo_curto).($opcao ? " — {$opcao}" : '');
+                $linhas[] = '• ' . trim(($r->item->codigo ? $r->item->codigo . ' ' : '') . $r->item->rotulo_curto) . ($opcao ? " — {$opcao}" : '');
             }
         } else {
             $linhas[] = 'Nenhum item com problema.';
@@ -273,13 +275,13 @@ class ChecklistWhatsAppService
             $linhas[] = '';
             $linhas[] = '*Avarias:*';
             foreach ($c->avarias->groupBy('area') as $area => $lista) {
-                $tipos = $lista->map(fn ($a) => ChecklistAvaria::TIPOS[$a->tipo] ?? $a->tipo)->implode(', ');
-                $linhas[] = '• '.(ChecklistAvaria::AREAS[$area] ?? $area).": {$tipos}";
+                $tipos = $lista->map(fn($a) => ChecklistAvaria::TIPOS[$a->tipo] ?? $a->tipo)->implode(', ');
+                $linhas[] = '• ' . (ChecklistAvaria::AREAS[$area] ?? $area) . ": {$tipos}";
             }
         }
 
         $linhas[] = '';
-        $linhas[] = count($dados['fotos']).' foto(s) recebida(s).';
+        $linhas[] = $dados['fotos'] ? count($dados['fotos']) . ' foto(s) recebida(s).' : 'Sem fotos.';
 
         return implode("\n", $linhas);
     }
