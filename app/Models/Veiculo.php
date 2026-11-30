@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\TipoChecklist;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -60,5 +61,27 @@ class Veiculo extends Model
     public function checklists(): HasMany
     {
         return $this->hasMany(Checklist::class);
+    }
+
+    public function ultimoChecklistConcluido(?int $exceto = null): ?Checklist
+    {
+        return $this->checklists()
+            ->concluidos()
+            ->when($exceto, fn ($q) => $q->whereKeyNot($exceto))
+            ->latest('concluido_em')
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * A situação do veículo vem do último checklist concluído:
+     * última vistoria foi entrega → está com o cliente → só aceita devolução.
+     * Sem histórico ou última foi devolução → está disponível → só aceita entrega.
+     */
+    public function proximoTipoChecklist(?int $exceto = null): TipoChecklist
+    {
+        return $this->ultimoChecklistConcluido($exceto)?->tipo === TipoChecklist::Entrega
+            ? TipoChecklist::Devolucao
+            : TipoChecklist::Entrega;
     }
 }

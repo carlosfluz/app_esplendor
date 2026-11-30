@@ -1,59 +1,100 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Checklist de veículos via WhatsApp — Esplendor
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Primeira função do projeto: o vistoriador faz o checklist de entrega/devolução pelo WhatsApp e tudo cai no Laravel.
 
-## About Laravel
+## Como funciona
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+```
+Vistoriador → "ABC1D23"
+Bot         → [Entrega] [Devolução]
+Vistoriador → toca em Entrega
+Bot         → mensagem com botão "Abrir checklist" (WhatsApp Flow)
+Vistoriador → preenche: km/horímetro/combustível → itens → avarias → fotos (só câmera) → observações → Enviar
+Bot         → "✅ Checklist registrado — protocolo #123" + itens com problema
+Laravel     → grava respostas, avarias e baixa as fotos para o storage
+```
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- **Um Flow por modelo de checklist**, gerado a partir do banco. Hoje são 3 modelos, tirados dos PDFs:
+  - `acessorios`: carro, caminhonete, ônibus/micro-ônibus (os três formulários são iguais). 10 itens com opções próprias + combustível.
+  - `caminhao_pipa`: 35 itens (21 internos, 14 externos), Conforme / Não conforme / Não se aplica.
+  - `caminhao_munk`: 33 itens + horímetro. O item 34 do papel repetia o item 1 e foi removido.
+- **Conformidade por exceção**: nas telas de pipa e munck o vistoriador marca só o que está NÃO conforme ou NÃO se aplica. O resto é gravado como conforme. Isso troca ~105 toques por meia dúzia.
+- **Fotos dentro do Flow, só pela câmera** (`photo-source: camera`): isso impede o envio de foto antiga da galeria. Entre 4 e 6 fotos do veículo e até 4 de avarias (a Meta limita a 10 por resposta).
+- **Horário sempre do servidor**: `concluido_em` é o recebimento do webhook, não o que o celular diz.
+- **Sem estado de conversa**: o id do veículo vai no id do botão e o checklist vai no `flow_token`.
+- **Idempotente**: cada mensagem recebida é registrada em `whatsapp_mensagens`; webhook repetido é ignorado.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Instalação no seu projeto
 
-## Learning Laravel
+1. Copie as pastas `app/`, `config/`, `database/` e `tests/` para o projeto.
+2. Rotas: cole o conteúdo de `routes/api-whatsapp.php` no `routes/api.php` (`php artisan install:api` se ainda não tiver).
+   Agendamento: cole `routes/console-checklist.php` no `routes/console.php`.
+3. `.env`:
+   ```
+   WHATSAPP_GRAPH_VERSION=v24.0
+   WHATSAPP_TOKEN=            # token permanente de usuário do sistema
+   WHATSAPP_PHONE_NUMBER_ID=
+   WHATSAPP_WABA_ID=
+   WHATSAPP_APP_SECRET=
+   WHATSAPP_VERIFY_TOKEN=     # qualquer string; a mesma do painel do webhook
+   WHATSAPP_FLOWS_RASCUNHO=true
+   WHATSAPP_TESTE_NUMERO=5598XXXXXXXXX
+   QUEUE_CONNECTION=database  # ou redis; o webhook depende da fila
+   ```
+4. Banco:
+   ```
+   php artisan migrate
+   php artisan db:seed --class=EmpresasSeeder
+   php artisan db:seed --class=ChecklistModelosSeeder
+   php artisan db:seed --class=DemoChecklistSeeder   # veículos TST1A11..TST1A44 e você como vistoriador
+   ```
+5. Flows:
+   ```
+   php artisan checklist:flow acessorios --arquivo=storage/app/flow_acessorios.json  # só gera, para olhar no Flow Builder
+   php artisan checklist:flow acessorios       # cria o rascunho na Meta e valida
+   php artisan checklist:flow caminhao_pipa
+   php artisan checklist:flow caminhao_munk
+   ```
+   Em rascunho, o Flow só abre para números de teste do app. Quando estiver bom: `--publicar` e `WHATSAPP_FLOWS_RASCUNHO=false`.
+   Flow publicado não pode ser editado; se mudar um item no banco, rode o comando de novo e ele cria um Flow novo.
+6. Webhook no painel da Meta: `https://SEU_DOMINIO/api/whatsapp/webhook`, assinando o campo `messages`.
+7. Fila rodando: `php artisan queue:work` (supervisor em produção) e `schedule:run` no cron.
+8. Teste: `php artisan test --filter=FlowChecklistTest`.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+## Tabelas
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+| Tabela | O que guarda |
+|---|---|
+| `empresas` | Esplendor Transportes, Esplendor Transportes e Locação, RR Maraguas |
+| `clientes`, `contratos`, `contrato_veiculo` | contrato ativo do veículo aparece no cabeçalho do checklist |
+| `veiculos` | placa, tipo, modelo, grupo e qual modelo de checklist usa |
+| `vistoriadores` | quem pode abrir checklist; o número do WhatsApp é a identidade |
+| `checklist_modelos`, `checklist_secoes`, `checklist_itens` | o formulário (itens, opções, o que pedir) |
+| `checklists` | cada vistoria: tipo, km, horímetro, combustível, obs., horários, resposta bruta |
+| `checklist_respostas` | uma linha por item, com flag `nao_conforme` |
+| `checklist_avarias` | área (frente, traseira, laterais, teto, interior) × tipo (A, P, Q, R, T) |
+| `checklist_fotos` | id da mídia na Meta e caminho no storage depois de baixada |
+| `whatsapp_mensagens` | log das mensagens recebidas e controle de duplicidade |
 
-## Laravel Sponsors
+## O que validar antes de produção
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+- Gerar os 3 Flows e abrir no Flow Builder/preview: os limites de texto dos componentes já são cortados no código, mas a validação final é da Meta (o comando mostra os erros).
+- Fotos: conferir no primeiro teste real que `fotos_veiculo` chega no webhook com `id` de mídia e que o job baixa.
+- Custo: desde out/2026 cada mensagem enviada pela empresa é cobrada. Este fluxo envia 3 por checklist (botões, Flow, resumo).
 
-### Premium Partners
+## Exemplos
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+`exemplos-flow/` tem os 3 Flow JSON gerados a partir dos seeders, para abrir no Flow Builder e ver as telas. Os ids dos itens neles são de exemplo; para uso real gere com `php artisan checklist:flow`.
 
-## Contributing
+## Situação do veículo (entrega x devolução)
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+A situação vem do último checklist **concluído** do veículo:
+- última vistoria foi **entrega** → veículo **com cliente** → o bot só oferece **devolução**;
+- sem histórico ou última foi **devolução** → **disponível** → só oferece **entrega**.
 
-## Code of Conduct
+É conferida três vezes: ao mostrar o botão, ao abrir o formulário (botão antigo) e ao receber o envio, com o veículo travado na transação (dois vistoriadores ao mesmo tempo). Um envio em conflito fica com status `recusado`, e o que foi preenchido fica em `resposta_bruta`.
+Se uma devolução aconteceu sem checklist, o sistema continua mostrando o veículo como "com cliente". Para corrigir, basta registrar a devolução.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Fotos opcionais
 
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Desde a migration `2026_11_30_000001`, o padrão é `fotos_min = 0` em todos os modelos. Para exigir fotos em um modelo, ajuste `fotos_min` e gere o Flow de novo.

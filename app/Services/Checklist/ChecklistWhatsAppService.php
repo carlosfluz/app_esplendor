@@ -95,27 +95,43 @@ class ChecklistWhatsAppService
             return;
         }
 
-        $ultimo = $veiculo->checklists()->concluidos()->latest('concluido_em')->first();
-        $sugestao = $ultimo?->tipo === TipoChecklist::Entrega ? "\nÚltimo registro: entrega em {$ultimo->concluido_em->format('d/m H:i')}." : '';
+        $ultimo = $veiculo->ultimoChecklistConcluido();
+        $tipo = $veiculo->proximoTipoChecklist();
 
         $this->whatsapp->enviarBotoes(
             $vistoriador->whatsapp,
-            "*{$veiculo->placa}* · {$veiculo->modelo}{$sugestao}\n\nQual checklist você vai fazer?",
-            [
-                "tipo:entrega:{$veiculo->id}" => 'Entrega',
-                "tipo:devolucao:{$veiculo->id}" => 'Devolução',
-            ],
+            "*{$veiculo->placa}* · {$veiculo->modelo}\n{$this->situacao($ultimo)}\n\nToque abaixo para iniciar a *{$tipo->rotulo()}*.",
+            ["tipo:{$tipo->value}:{$veiculo->id}" => 'Registrar '.mb_strtolower($tipo->rotulo())],
         );
+    }
+
+    /** Texto da situação atual do veículo, a partir do último checklist concluído. */
+    private function situacao(?Checklist $ultimo): string
+    {
+        if (! $ultimo) {
+            return '🅿️ Disponível · sem checklists anteriores.';
+        }
+
+        $ultimo->loadMissing(['vistoriador', 'contrato.cliente']);
+        $quando = $ultimo->concluido_em->format('d/m H:i');
+        $quem = $ultimo->vistoriador?->nome;
+
+        if ($ultimo->tipo === TipoChecklist::Entrega) {
+            $cliente = $ultimo->contrato?->cliente?->nome;
+
+            return '🚚 *Com cliente*'.($cliente ? " ({$cliente})" : '')
+                ." · entregue em {$quando}".($quem ? " por {$quem}" : '')." · protocolo #{$ultimo->id}";
+        }
+
+        return "🅿️ *Disponível* · devolvido em {$quando}".($quem ? " por {$quem}" : '')." · protocolo #{$ultimo->id}";
     }
 
     private function tratarInterativo(Vistoriador $vistoriador, array $mensagem): void
     {
         $interativo = $mensagem['interactive'];
 
-        if (
-            $interativo['type'] === 'button_reply'
-            && preg_match('/^tipo:(entrega|devolucao):(\d+)$/', $interativo['button_reply']['id'], $m)
-        ) {
+        if ($interativo['type'] === 'button_reply'
+            && preg_match('/^tipo:(entrega|devolucao):(\d+)$/', $interativo['button_reply']['id'], $m)) {
             $this->abrirChecklist($vistoriador, (int) $m[2], TipoChecklist::from($m[1]));
 
             return;
@@ -135,6 +151,16 @@ class ChecklistWhatsAppService
         $veiculo = Veiculo::with('modeloChecklist')->findOrFail($veiculoId);
         $modelo = $veiculo->modeloChecklist;
         $contrato = $veiculo->contratoAtivo()?->load('cliente');
+
+        // O botão pode ser antigo (a situação mudou depois que ele foi enviado).
+        if ($tipo !== $veiculo->proximoTipoChecklist()) {
+            $this->whatsapp->enviarTexto(
+                $vistoriador->whatsapp,
+                "Não dá para registrar *{$tipo->rotulo()}* do {$veiculo->placa} agora.\n{$this->situacao($veiculo->ultimoChecklistConcluido())}\n\nEnvie a placa de novo para ver a opção certa.",
+            );
+
+            return;
+        }
 
         // Um checklist aberto por vistoriador/veículo: descarta tentativas anteriores não enviadas.
         Checklist::pendentes()
@@ -190,8 +216,8 @@ class ChecklistWhatsAppService
             return;
         }
 
-        if ($checklist->status === StatusChecklist::Concluido) {
-            return; // já gravado
+        if (in_array($checklist->status, [StatusChecklist::Concluido, StatusChecklist::Recusado], true)) {
+            return; // já tratado
         }
         if ($checklist->status === StatusChecklist::Cancelado) {
             $this->whatsapp->enviarTexto($vistoriador->whatsapp, "Este formulário do veículo {$checklist->veiculo->placa} foi substituído por um mais recente. Use o último que enviei.");
@@ -201,7 +227,18 @@ class ChecklistWhatsAppService
 
         $dados = $this->parser->interpretar($checklist->modelo->paraDefinicao(), $resposta);
 
-        DB::transaction(function () use ($checklist, $dados, $resposta, $mensagem) {
+        [$recusado, $anterior] = DB::transaction(function () use ($checklist, $dados, $resposta, $mensagem) {
+            // Trava o veículo: dois vistoriadores enviando ao mesmo tempo não geram duas entregas.
+            Veiculo::whereKey($checklist->veiculo_id)->lockForUpdate()->first();
+
+            if ($checklist->tipo !== $checklist->veiculo->proximoTipoChecklist(exceto: $checklist->id)) {
+                // Não perde o que foi preenchido: fica em resposta_bruta para conferência.
+                $checklist->update(['status' => StatusChecklist::Recusado, 'resposta_bruta' => $resposta]);
+                WhatsappMensagem::where('wa_message_id', $mensagem['id'])->update(['checklist_id' => $checklist->id]);
+
+                return [true, $checklist->veiculo->ultimoChecklistConcluido(exceto: $checklist->id)];
+            }
+
             $checklist->update([
                 'status' => StatusChecklist::Concluido,
                 'km' => $dados['km'],
@@ -214,7 +251,7 @@ class ChecklistWhatsAppService
                 'resposta_bruta' => $resposta,
             ]);
 
-            $checklist->respostas()->createMany(array_map(fn($r) => [
+            $checklist->respostas()->createMany(array_map(fn ($r) => [
                 'checklist_item_id' => $r['item_id'],
                 'valor' => $r['valor'],
                 'nao_conforme' => $r['nao_conforme'],
@@ -234,7 +271,21 @@ class ChecklistWhatsAppService
             }
 
             WhatsappMensagem::where('wa_message_id', $mensagem['id'])->update(['checklist_id' => $checklist->id]);
+
+            return [false, null];
         });
+
+        if ($recusado) {
+            Log::warning('Checklist recusado por conflito de situação', ['checklist' => $checklist->id, 'anterior' => $anterior?->id]);
+            $this->whatsapp->enviarTexto(
+                $vistoriador->whatsapp,
+                "⛔ *Checklist não registrado.* A situação do {$checklist->veiculo->placa} não permite esta {$checklist->tipo->rotulo()} (outro checklist pode ter sido enviado enquanto você preenchia):\n"
+                .$this->situacao($anterior)
+                ."\n\nSeu preenchimento ficou guardado (#{$checklist->id}) para a administração conferir. Envie a placa de novo para ver a opção certa.",
+            );
+
+            return;
+        }
 
         if ($dados['alertas']) {
             Log::notice('Checklist com alertas', ['checklist' => $checklist->id, 'alertas' => $dados['alertas']]);
@@ -250,7 +301,7 @@ class ChecklistWhatsAppService
             "{$c->veiculo->placa} · {$c->tipo->rotulo()} · {$c->concluido_em->format('d/m/Y H:i')}",
         ];
         if ($c->km !== null) {
-            $linhas[] = 'KM: ' . number_format($c->km, 0, ',', '.');
+            $linhas[] = 'KM: '.number_format($c->km, 0, ',', '.');
         }
         if ($c->horimetro !== null) {
             $linhas[] = "Horímetro: {$c->horimetro}";
@@ -265,7 +316,7 @@ class ChecklistWhatsAppService
             $linhas[] = "⚠️ *{$nc->count()} item(ns) com problema:*";
             foreach ($nc as $r) {
                 $opcao = collect($r->item->opcoes ?? [])->firstWhere('id', $r->valor)['titulo'] ?? null;
-                $linhas[] = '• ' . trim(($r->item->codigo ? $r->item->codigo . ' ' : '') . $r->item->rotulo_curto) . ($opcao ? " — {$opcao}" : '');
+                $linhas[] = '• '.trim(($r->item->codigo ? $r->item->codigo.' ' : '').$r->item->rotulo_curto).($opcao ? " — {$opcao}" : '');
             }
         } else {
             $linhas[] = 'Nenhum item com problema.';
@@ -275,13 +326,13 @@ class ChecklistWhatsAppService
             $linhas[] = '';
             $linhas[] = '*Avarias:*';
             foreach ($c->avarias->groupBy('area') as $area => $lista) {
-                $tipos = $lista->map(fn($a) => ChecklistAvaria::TIPOS[$a->tipo] ?? $a->tipo)->implode(', ');
-                $linhas[] = '• ' . (ChecklistAvaria::AREAS[$area] ?? $area) . ": {$tipos}";
+                $tipos = $lista->map(fn ($a) => ChecklistAvaria::TIPOS[$a->tipo] ?? $a->tipo)->implode(', ');
+                $linhas[] = '• '.(ChecklistAvaria::AREAS[$area] ?? $area).": {$tipos}";
             }
         }
 
         $linhas[] = '';
-        $linhas[] = $dados['fotos'] ? count($dados['fotos']) . ' foto(s) recebida(s).' : 'Sem fotos.';
+        $linhas[] = $dados['fotos'] ? count($dados['fotos']).' foto(s) recebida(s).' : 'Sem fotos.';
 
         return implode("\n", $linhas);
     }

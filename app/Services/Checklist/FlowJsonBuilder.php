@@ -170,13 +170,13 @@ class FlowJsonBuilder
             $id = $this->idTelaItens($n);
             $filhos = [];
             foreach ($itens as $item) {
-                $campo = 's_' . $item['id'];
+                $campo = 's_'.$item['id'];
                 $filhos[] = [
                     'type' => 'Dropdown',
                     'name' => $campo,
                     'label' => $this->cortar($item['rotulo_curto'], self::LIM_LABEL_INPUT),
                     'required' => true,
-                    'data-source' => array_map(fn($op) => [
+                    'data-source' => array_map(fn ($op) => [
                         'id' => $op['id'],
                         'title' => $this->cortar($op['titulo'], self::LIM_TITULO_OPCAO),
                     ], $item['opcoes']),
@@ -198,14 +198,14 @@ class FlowJsonBuilder
         $telas = [];
         foreach ($this->blocos($def, self::ITENS_POR_TELA_CONFORMIDADE) as $n => [$titulo, $itens]) {
             $id = $this->idTelaItens($n);
-            $opcoes = array_map(fn($item) => [
+            $opcoes = array_map(fn ($item) => [
                 'id' => (string) $item['id'],
-                'title' => $this->cortar(trim(($item['codigo'] ? $item['codigo'] . ' ' : '') . $item['rotulo_curto']), self::LIM_TITULO_OPCAO),
+                'title' => $this->cortar(trim(($item['codigo'] ? $item['codigo'].' ' : '').$item['rotulo_curto']), self::LIM_TITULO_OPCAO),
                 'description' => $this->cortar($item['descricao'], self::LIM_DESCRICAO_OPCAO),
             ], $itens);
 
-            $campoNc = 'nc_' . ($n + 1);
-            $campoNa = 'na_' . ($n + 1);
+            $campoNc = 'nc_'.($n + 1);
+            $campoNa = 'na_'.($n + 1);
             $filhos = [
                 ['type' => 'TextBody', 'text' => 'Marque só os itens com problema. Os itens não marcados serão registrados como CONFORME.'],
                 [
@@ -220,7 +220,7 @@ class FlowJsonBuilder
                     'name' => $campoNa,
                     'label' => 'Itens que NÃO se aplicam',
                     'required' => false,
-                    'data-source' => array_map(fn($o) => array_diff_key($o, ['description' => 1]), $opcoes),
+                    'data-source' => array_map(fn ($o) => array_diff_key($o, ['description' => 1]), $opcoes),
                 ],
             ];
             $this->ref($campoNc, $id, $campoNc);
@@ -234,7 +234,7 @@ class FlowJsonBuilder
     private function telaAvarias(array $def): array
     {
         $tipos = array_map(
-            fn($cod, $nome) => ['id' => $cod, 'title' => "{$nome} ({$cod})"],
+            fn ($cod, $nome) => ['id' => $cod, 'title' => "{$nome} ({$cod})"],
             array_keys(self::TIPOS_AVARIA),
             self::TIPOS_AVARIA,
         );
@@ -243,7 +243,7 @@ class FlowJsonBuilder
             ['type' => 'TextBody', 'text' => 'Marque as avarias encontradas em cada área. Se não houver nenhuma, apenas continue.'],
         ];
         foreach (self::AREAS_AVARIA as $area => $rotulo) {
-            $campo = 'av_' . $area;
+            $campo = 'av_'.$area;
             $filhos[] = [
                 'type' => 'CheckboxGroup',
                 'name' => $campo,
@@ -367,11 +367,11 @@ class FlowJsonBuilder
         $n++;
         while ($n > 0) {
             $resto = ($n - 1) % 26;
-            $sufixo = chr(65 + $resto) . $sufixo;
+            $sufixo = chr(65 + $resto).$sufixo;
             $n = intdiv($n - 1, 26);
         }
 
-        return 'ITENS_' . $sufixo;
+        return 'ITENS_'.$sufixo;
     }
 
     private function tela(string $id, string $titulo, array $filhos): array
@@ -387,12 +387,12 @@ class FlowJsonBuilder
     {
         // Na própria tela terminal usa-se ${form.x}; nas anteriores, referência global.
         $this->payloadFinal[$chave] = $tela === 'ENVIO'
-            ? '${form.' . $campo . '}'
-            : '${screen.' . $tela . '.form.' . $campo . '}';
+            ? '${form.'.$campo.'}'
+            : '${screen.'.$tela.'.form.'.$campo.'}';
     }
 
     private function cortar(string $texto, int $limite): string
     {
-        return mb_strlen($texto) <= $limite ? $texto : rtrim(mb_substr($texto, 0, $limite - 1)) . '…';
+        return mb_strlen($texto) <= $limite ? $texto : rtrim(mb_substr($texto, 0, $limite - 1)).'…';
     }
 }
