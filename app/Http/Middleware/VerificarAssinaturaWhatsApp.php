@@ -16,17 +16,16 @@ class VerificarAssinaturaWhatsApp
     {
         $segredo = config('whatsapp.app_secret');
         $assinatura = (string) $request->header('X-Hub-Signature-256');
-        $esperada = 'sha256=' . hash_hmac('sha256', $request->getContent(), (string) $segredo);
 
-        if (! $segredo || ! hash_equals($esperada, $assinatura)) {
-            \Log::warning('Webhook WhatsApp recusado', [
-                'tem_segredo' => (bool) $segredo,
-                'tem_assinatura' => $assinatura !== '',
-            ]);
+        if (! $segredo || ! str_starts_with($assinatura, 'sha256=')) {
             abort(401);
         }
 
-        \Log::info('Webhook WhatsApp recebido');
+        $esperada = 'sha256='.hash_hmac('sha256', $request->getContent(), $segredo);
+
+        if (! hash_equals($esperada, $assinatura)) {
+            abort(401);
+        }
 
         return $next($request);
     }

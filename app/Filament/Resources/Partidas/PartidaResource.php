@@ -2,48 +2,115 @@
 
 namespace App\Filament\Resources\Partidas;
 
+use App\Enums\StatusPartida;
+use App\Enums\Turno;
 use App\Filament\Resources\Partidas\Pages\CreatePartida;
 use App\Filament\Resources\Partidas\Pages\EditPartida;
 use App\Filament\Resources\Partidas\Pages\ListPartidas;
-use App\Filament\Resources\Partidas\Pages\ViewPartida;
-use App\Filament\Resources\Partidas\Schemas\PartidaForm;
-use App\Filament\Resources\Partidas\Schemas\PartidaInfolist;
-use App\Filament\Resources\Partidas\Tables\PartidasTable;
 use App\Models\Partida;
 use BackedEnum;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Summarizers\Sum;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
 
+/** Partidas lançadas pelos motoristas (controle de quilometragem). O admin pode corrigir. */
 class PartidaResource extends Resource
 {
     protected static ?string $model = Partida::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-map';
 
-    protected static ?string $recordTitleAttribute = 'Partida';
+    protected static string|UnitEnum|null $navigationGroup = 'Operação';
+
+    protected static ?int $navigationSort = 3;
+
+    protected static ?string $modelLabel = 'partida';
+
+    protected static ?string $pluralModelLabel = 'partidas';
 
     public static function form(Schema $schema): Schema
     {
-        return PartidaForm::configure($schema);
-    }
-
-    public static function infolist(Schema $schema): Schema
-    {
-        return PartidaInfolist::configure($schema);
+        return $schema->components([
+            Section::make('Partida')
+                ->schema([
+                    Select::make('colaborador_id')->label('Motorista')->relationship('colaborador', 'nome')->searchable()->preload()->required(),
+                    Select::make('veiculo_id')->label('Veículo')->relationship('veiculo', 'placa')->searchable()->preload()->required(),
+                    Select::make('tipo_servico_id')->label('Serviço')->relationship('tipoServico', 'nome')->required(),
+                    Select::make('contrato_id')->label('Contrato')->relationship('contrato', 'nome')->searchable()->preload(),
+                    DatePicker::make('data_operacao')->label('Data')->required(),
+                    Select::make('turno')->label('Conta no turno')->options(Turno::class)->placeholder('Não conta'),
+                    Select::make('status')->options(StatusPartida::class)->required(),
+                ])
+                ->columns(2),
+            Section::make('Quilometragem')
+                ->schema([
+                    TextInput::make('km_inicial')->label('KM inicial')->numeric()->minValue(0),
+                    DateTimePicker::make('iniciada_em')->label('Início')->seconds(false),
+                    TextInput::make('km_final')->label('KM final')->numeric()->minValue(0)->gte('km_inicial'),
+                    DateTimePicker::make('encerrada_em')->label('Fim')->seconds(false),
+                    Textarea::make('observacao')->label('Observação')->columnSpanFull(),
+                ])
+                ->columns(2),
+        ]);
     }
 
     public static function table(Table $table): Table
     {
-        return PartidasTable::configure($table);
-    }
-
-    public static function getRelations(): array
-    {
-        return [
-            //
-        ];
+        return $table
+            ->modifyQueryUsing(fn (Builder $q) => $q->with(['colaborador', 'veiculo', 'tipoServico', 'contrato']))
+            ->columns([
+                TextColumn::make('id')->label('#')->sortable(),
+                TextColumn::make('data_operacao')->label('Data')->date('d/m/Y')->sortable(),
+                TextColumn::make('colaborador.nome')->label('Motorista')->searchable(),
+                TextColumn::make('veiculo.placa')->label('Placa')->searchable(),
+                TextColumn::make('tipoServico.nome')->label('Serviço'),
+                TextColumn::make('contrato.nome')->label('Contrato')->placeholder('—'),
+                TextColumn::make('km_inicial')->label('KM inicial')->numeric(thousandsSeparator: '.'),
+                TextColumn::make('iniciada_em')->label('Início')->dateTime('H:i'),
+                TextColumn::make('km_final')->label('KM final')->numeric(thousandsSeparator: '.')->placeholder('—'),
+                TextColumn::make('encerrada_em')->label('Fim')->dateTime('H:i')->placeholder('—'),
+                TextColumn::make('km_rodados')->label('Rodados')->numeric(thousandsSeparator: '.')
+                    ->summarize(Sum::make()->label('Total')),
+                TextColumn::make('status')->badge(),
+                TextColumn::make('alertas')->listWithLineBreaks()->color('warning')->placeholder('—')->toggleable(),
+            ])
+            ->defaultSort('id', 'desc')
+            ->filters([
+                Filter::make('periodo')
+                    ->label('Período')
+                    ->schema([
+                        DatePicker::make('de')->label('De')->default(today()->startOfMonth()),
+                        DatePicker::make('ate')->label('Até'),
+                    ])
+                    ->query(fn (Builder $q, array $data) => $q
+                        ->when($data['de'] ?? null, fn ($q, $d) => $q->whereDate('data_operacao', '>=', $d))
+                        ->when($data['ate'] ?? null, fn ($q, $d) => $q->whereDate('data_operacao', '<=', $d))),
+                SelectFilter::make('colaborador_id')->label('Motorista')->relationship('colaborador', 'nome')->searchable()->preload(),
+                SelectFilter::make('veiculo_id')->label('Veículo')->relationship('veiculo', 'placa')->searchable()->preload(),
+                SelectFilter::make('contrato_id')->label('Contrato')->relationship('contrato', 'nome')->preload(),
+                SelectFilter::make('status')->options(StatusPartida::class)->multiple(),
+                TernaryFilter::make('com_alerta')
+                    ->label('Alerta de km')
+                    ->queries(
+                        true: fn (Builder $q) => $q->whereNotNull('alertas'),
+                        false: fn (Builder $q) => $q->whereNull('alertas'),
+                    ),
+            ])
+            ->recordActions([EditAction::make()]);
     }
 
     public static function getPages(): array
@@ -51,7 +118,6 @@ class PartidaResource extends Resource
         return [
             'index' => ListPartidas::route('/'),
             'create' => CreatePartida::route('/create'),
-            'view' => ViewPartida::route('/{record}'),
             'edit' => EditPartida::route('/{record}/edit'),
         ];
     }

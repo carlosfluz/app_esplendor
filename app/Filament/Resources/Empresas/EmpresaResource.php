@@ -5,45 +5,53 @@ namespace App\Filament\Resources\Empresas;
 use App\Filament\Resources\Empresas\Pages\CreateEmpresa;
 use App\Filament\Resources\Empresas\Pages\EditEmpresa;
 use App\Filament\Resources\Empresas\Pages\ListEmpresas;
-use App\Filament\Resources\Empresas\Pages\ViewEmpresa;
-use App\Filament\Resources\Empresas\Schemas\EmpresaForm;
-use App\Filament\Resources\Empresas\Schemas\EmpresaInfolist;
-use App\Filament\Resources\Empresas\Tables\EmpresasTable;
 use App\Models\Empresa;
 use BackedEnum;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use UnitEnum;
 
 class EmpresaResource extends Resource
 {
     protected static ?string $model = Empresa::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-building-office';
 
-    protected static ?string $recordTitleAttribute = 'Empresa';
+    protected static string|UnitEnum|null $navigationGroup = 'Cadastros';
+
+    protected static ?int $navigationSort = 90;
+
+    protected static ?string $modelLabel = 'empresa';
+
+    protected static ?string $pluralModelLabel = 'empresas';
+
+    protected static ?string $recordTitleAttribute = 'razao_social';
 
     public static function form(Schema $schema): Schema
     {
-        return EmpresaForm::configure($schema);
-    }
-
-    public static function infolist(Schema $schema): Schema
-    {
-        return EmpresaInfolist::configure($schema);
+        return $schema->components([
+            TextInput::make('razao_social')->label('Razão social')->required()->maxLength(255),
+            TextInput::make('nome_fantasia')->label('Nome fantasia')->maxLength(255),
+            TextInput::make('cnpj')->label('CNPJ')->required()->unique(ignoreRecord: true)->maxLength(18),
+            TextInput::make('telefone')->tel()->maxLength(20),
+            TextInput::make('endereco')->label('Endereço')->maxLength(255)->columnSpanFull(),
+        ])->columns(2);
     }
 
     public static function table(Table $table): Table
     {
-        return EmpresasTable::configure($table);
-    }
-
-    public static function getRelations(): array
-    {
-        return [
-            //
-        ];
+        return $table
+            ->columns([
+                TextColumn::make('razao_social')->label('Razão social')->searchable()->sortable(),
+                TextColumn::make('cnpj')->label('CNPJ')->searchable(),
+                TextColumn::make('telefone'),
+                TextColumn::make('veiculos_count')->label('Veículos')->counts('veiculos'),
+            ])
+            ->recordActions([EditAction::make()]);
     }
 
     public static function getPages(): array
@@ -51,7 +59,6 @@ class EmpresaResource extends Resource
         return [
             'index' => ListEmpresas::route('/'),
             'create' => CreateEmpresa::route('/create'),
-            'view' => ViewEmpresa::route('/{record}'),
             'edit' => EditEmpresa::route('/{record}/edit'),
         ];
     }

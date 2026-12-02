@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\Checklists\Pages;
 
 use App\Filament\Resources\Checklists\ChecklistResource;
-use Filament\Actions\CreateAction;
+
 use Filament\Resources\Pages\ListRecords;
 
 class ListChecklists extends ListRecords
@@ -12,8 +12,6 @@ class ListChecklists extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [
-            CreateAction::make(),
-        ];
+        return [];
     }
 }

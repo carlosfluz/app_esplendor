@@ -4,7 +4,6 @@ namespace App\Filament\Resources\Veiculos\Pages;
 
 use App\Filament\Resources\Veiculos\VeiculoResource;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditVeiculo extends EditRecord
@@ -13,9 +12,6 @@ class EditVeiculo extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [
-            ViewAction::make(),
-            DeleteAction::make(),
-        ];
+        return [DeleteAction::make()];
     }
 }
