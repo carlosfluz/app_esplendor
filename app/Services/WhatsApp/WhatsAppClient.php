@@ -63,6 +63,7 @@ class WhatsAppClient
         string $telaInicial,
         array $dadosTela,
         ?string $cabecalho = null,
+        bool $rascunho = false,
     ): ?string {
         $parametros = [
             'flow_message_version' => '3',
@@ -72,7 +73,7 @@ class WhatsAppClient
             'flow_action' => 'navigate',
             'flow_action_payload' => ['screen' => $telaInicial, 'data' => $dadosTela],
         ];
-        if (config('whatsapp.flows_modo_rascunho')) {
+        if ($rascunho) { // Flow ainda não publicado: só abre para números de teste
             $parametros['mode'] = 'draft';
         }
 

@@ -56,6 +56,8 @@ class PublicarFlowChecklist extends Command
 
         $erros = $whatsapp->atualizarJsonFlow($modelo->whatsapp_flow_id, $json);
         if ($erros) {
+            // O Flow existe na Meta, mas sem JSON válido: o bot não deve oferecê-lo.
+            $modelo->update(['whatsapp_flow_status' => 'INVALIDO', 'whatsapp_flow_hash' => null]);
             $this->error('A Meta recusou o JSON:');
             foreach ($erros as $erro) {
                 $this->line(sprintf(
@@ -68,7 +70,7 @@ class PublicarFlowChecklist extends Command
 
             return self::FAILURE;
         }
-        $modelo->update(['whatsapp_flow_hash' => $hash]);
+        $modelo->update(['whatsapp_flow_hash' => $hash, 'whatsapp_flow_status' => 'DRAFT']);
         $this->info('JSON enviado e validado.');
 
         if ($this->option('publicar')) {
@@ -77,7 +79,7 @@ class PublicarFlowChecklist extends Command
             }
             $whatsapp->publicarFlow($modelo->whatsapp_flow_id);
             $modelo->update(['whatsapp_flow_status' => 'PUBLISHED']);
-            $this->info('Flow publicado. Lembre de WHATSAPP_FLOWS_RASCUNHO=false no .env.');
+            $this->info('Flow publicado.');
         } else {
             $preview = $whatsapp->statusFlow($modelo->whatsapp_flow_id)['preview']['preview_url'] ?? null;
             $this->line('Rascunho pronto para teste'.($preview ? ": {$preview}" : '.'));

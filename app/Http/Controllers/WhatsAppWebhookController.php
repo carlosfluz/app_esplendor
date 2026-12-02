@@ -23,7 +23,13 @@ class WhatsAppWebhookController extends Controller
 
     public function receber(Request $request): JsonResponse
     {
-        ProcessarWebhookWhatsApp::dispatch($request->json()->all());
+        try {
+            ProcessarWebhookWhatsApp::dispatch($request->json()->all());
+        } catch (\Throwable $e) {
+            // Com QUEUE_CONNECTION=sync o job roda aqui dentro. Se ele falhar e respondermos 500,
+            // a Meta reenvia o mesmo webhook por horas. Registra e responde 200.
+            report($e);
+        }
 
         return response()->json(['ok' => true]);
     }

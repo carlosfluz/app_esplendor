@@ -89,7 +89,8 @@ class ChecklistWhatsAppService
 
             return;
         }
-        if (! $veiculo->modeloChecklist?->whatsapp_flow_id) {
+        if (! $veiculo->modeloChecklist?->whatsapp_flow_id
+            || ! in_array($veiculo->modeloChecklist->whatsapp_flow_status, ['DRAFT', 'PUBLISHED'], true)) {
             $this->whatsapp->enviarTexto($vistoriador->whatsapp, "O veículo {$placa} ainda não tem formulário de checklist configurado. Avise a administração.");
 
             return;
@@ -185,19 +186,35 @@ class ChecklistWhatsAppService
             $contrato?->cliente?->nome,
         ])->filter()->implode(' · ');
 
-        $this->whatsapp->enviarFlow(
-            para: $vistoriador->whatsapp,
-            flowId: $modelo->whatsapp_flow_id,
-            flowToken: $checklist->uuid,
-            corpo: "Checklist de *{$tipo->rotulo()}* do veículo *{$veiculo->placa}*.\nToque no botão para preencher. Tenha o veículo à sua frente: as fotos são tiradas na hora.",
-            textoBotao: 'Abrir checklist',
-            telaInicial: 'DADOS',
-            dadosTela: [
-                'cabecalho' => trim("{$veiculo->placa} · {$veiculo->modelo}", ' ·'),
-                'detalhe' => $detalhe,
-            ],
-            cabecalho: $modelo->nome,
-        );
+        try {
+            $this->whatsapp->enviarFlow(
+                para: $vistoriador->whatsapp,
+                flowId: $modelo->whatsapp_flow_id,
+                flowToken: $checklist->uuid,
+                corpo: "Checklist de *{$tipo->rotulo()}* do veículo *{$veiculo->placa}*.\nToque no botão para preencher. Tenha o veículo à sua frente: as fotos são tiradas na hora.",
+                textoBotao: 'Abrir checklist',
+                telaInicial: 'DADOS',
+                dadosTela: [
+                    'cabecalho' => trim("{$veiculo->placa} · {$veiculo->modelo}", ' ·'),
+                    'detalhe' => $detalhe,
+                ],
+                cabecalho: $modelo->nome,
+                rascunho: $modelo->whatsapp_flow_status !== 'PUBLISHED',
+            );
+        } catch (\RuntimeException $e) {
+            // Não relança: evita que a Meta reenvie o webhook e o bot crie/cancele checklists em loop.
+            $checklist->update(['status' => StatusChecklist::FalhaEnvio]);
+            Log::error('Checklist: falha ao enviar o formulário', [
+                'checklist' => $checklist->id,
+                'modelo' => $modelo->codigo,
+                'flow_id' => $modelo->whatsapp_flow_id,
+                'erro' => $e->getMessage(),
+            ]);
+            $this->whatsapp->enviarTexto(
+                $vistoriador->whatsapp,
+                "Não consegui abrir o formulário de {$modelo->nome} para o {$veiculo->placa}. A administração precisa verificar a configuração (protocolo #{$checklist->id}).",
+            );
+        }
     }
 
     // ---------------------------------------------------------- formulário
