@@ -89,9 +89,9 @@ class ColaboradorResource extends Resource
             ->defaultSort('nome')
             ->filters([
                 Filter::make('motoristas')->label('Só motoristas')
-                    ->query(fn (Builder $q) => $q->whereJsonContains('perfis', 'motorista')),
+                    ->query(fn (Builder $query) => $query->whereJsonContains('perfis', 'motorista')),
                 Filter::make('vistoriadores')->label('Só vistoriadores')
-                    ->query(fn (Builder $q) => $q->whereJsonContains('perfis', 'vistoriador')),
+                    ->query(fn (Builder $query) => $query->whereJsonContains('perfis', 'vistoriador')),
                 TernaryFilter::make('ativo'),
             ])
             ->recordActions([EditAction::make()]);

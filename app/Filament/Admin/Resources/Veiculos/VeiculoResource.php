@@ -78,7 +78,7 @@ class VeiculoResource extends Resource
                 TextColumn::make('situacao')
                     ->label('Situação')
                     ->badge()
-                    ->state(fn (Veiculo $r) => $r->ultimoChecklistConcluido()?->tipo === TipoChecklist::Entrega ? 'Com cliente' : 'Disponível')
+                    ->state(fn (Veiculo $record) => $record->ultimoChecklistConcluido()?->tipo === TipoChecklist::Entrega ? 'Com cliente' : 'Disponível')
                     ->color(fn (string $state) => $state === 'Com cliente' ? 'warning' : 'success'),
                 TextColumn::make('empresa.razao_social')->label('Empresa')->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('ativo')->boolean(),

@@ -99,13 +99,13 @@ class ContratoResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $q) => $q->with(['cliente', 'programacoes'])->withCount('veiculos'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['cliente', 'programacoes'])->withCount('veiculos'))
             ->columns([
                 TextColumn::make('nome')->label('Contrato')->searchable()->sortable(),
                 TextColumn::make('cliente.nome')->label('Cliente')->searchable(),
                 TextColumn::make('programacao')
                     ->label('Programadas')
-                    ->state(fn (Contrato $r) => $r->programacoes
+                    ->state(fn (Contrato $record) => $record->programacoes
                         ->sortBy(fn ($p) => $p->turno->value === 'manha' ? 0 : 1)
                         ->map(fn ($p) => $p->turno->rotulo().': '.$p->partidas)
                         ->implode(' · ') ?: '—'),

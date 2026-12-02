@@ -121,7 +121,7 @@ class ChecklistResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $q) => $q->with(['veiculo', 'vistoriador', 'contrato']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['veiculo', 'vistoriador', 'contrato']))
             ->columns([
                 TextColumn::make('id')->label('#')->sortable(),
                 TextColumn::make('concluido_em')->label('Data')->dateTime('d/m/Y H:i')->sortable()->placeholder('—'),
@@ -143,7 +143,7 @@ class ChecklistResource extends Resource
                         DatePicker::make('de')->label('De'),
                         DatePicker::make('ate')->label('Até'),
                     ])
-                    ->query(fn (Builder $q, array $data) => $q
+                    ->query(fn (Builder $query, array $data) => $query
                         ->when($data['de'] ?? null, fn ($q, $d) => $q->whereDate('concluido_em', '>=', $d))
                         ->when($data['ate'] ?? null, fn ($q, $d) => $q->whereDate('concluido_em', '<=', $d))),
                 SelectFilter::make('tipo')->options(TipoChecklist::class),
@@ -152,8 +152,8 @@ class ChecklistResource extends Resource
                 TernaryFilter::make('com_problema')
                     ->label('Com itens com problema')
                     ->queries(
-                        true: fn (Builder $q) => $q->where('total_nao_conformes', '>', 0),
-                        false: fn (Builder $q) => $q->where('total_nao_conformes', 0),
+                        true: fn (Builder $query) => $query->where('total_nao_conformes', '>', 0),
+                        false: fn (Builder $query) => $query->where('total_nao_conformes', 0),
                     ),
             ])
             ->recordActions([ViewAction::make()]);

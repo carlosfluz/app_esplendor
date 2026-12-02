@@ -71,7 +71,7 @@ class PartidaResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $q) => $q->with(['colaborador', 'veiculo', 'tipoServico', 'contrato']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['colaborador', 'veiculo', 'tipoServico', 'contrato']))
             ->columns([
                 TextColumn::make('id')->label('#')->sortable(),
                 TextColumn::make('data_operacao')->label('Data')->date('d/m/Y')->sortable(),
@@ -96,7 +96,7 @@ class PartidaResource extends Resource
                         DatePicker::make('de')->label('De')->default(today()->startOfMonth()),
                         DatePicker::make('ate')->label('Até'),
                     ])
-                    ->query(fn (Builder $q, array $data) => $q
+                    ->query(fn (Builder $query, array $data) => $query
                         ->when($data['de'] ?? null, fn ($q, $d) => $q->whereDate('data_operacao', '>=', $d))
                         ->when($data['ate'] ?? null, fn ($q, $d) => $q->whereDate('data_operacao', '<=', $d))),
                 SelectFilter::make('colaborador_id')->label('Motorista')->relationship('colaborador', 'nome')->searchable()->preload(),
@@ -106,8 +106,8 @@ class PartidaResource extends Resource
                 TernaryFilter::make('com_alerta')
                     ->label('Alerta de km')
                     ->queries(
-                        true: fn (Builder $q) => $q->whereNotNull('alertas'),
-                        false: fn (Builder $q) => $q->whereNull('alertas'),
+                        true: fn (Builder $query) => $query->whereNotNull('alertas'),
+                        false: fn (Builder $query) => $query->whereNull('alertas'),
                     ),
             ])
             ->recordActions([EditAction::make()]);
