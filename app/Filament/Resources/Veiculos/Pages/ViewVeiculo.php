@@ -1,0 +1,19 @@
+<?php
+
+namespace App\Filament\Resources\Veiculos\Pages;
+
+use App\Filament\Resources\Veiculos\VeiculoResource;
+use Filament\Actions\EditAction;
+use Filament\Resources\Pages\ViewRecord;
+
+class ViewVeiculo extends ViewRecord
+{
+    protected static string $resource = VeiculoResource::class;
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            EditAction::make(),
+        ];
+    }
+}
