@@ -4,7 +4,6 @@ namespace App\Filament\Admin\Resources\Clientes\Pages;
 
 use App\Filament\Admin\Resources\Clientes\ClienteResource;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditCliente extends EditRecord
@@ -13,9 +12,6 @@ class EditCliente extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [
-            ViewAction::make(),
-            DeleteAction::make(),
-        ];
+        return [DeleteAction::make()];
     }
 }

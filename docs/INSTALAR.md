@@ -20,7 +20,7 @@ E faça um backup do banco pelo cPanel → **Backup** (ou phpMyAdmin → Exporta
 
 ```bash
 cd ~/app_esplendor
-rm -rf app/Filament/Resources          # cadastros gerados pelo Filament (o pacote traz os prontos)
+rm -rf app/Filament/Admin/Resources app/Filament/Resources app/Filament/Pages   # cadastros gerados (o pacote traz os prontos)
 rm -f  app/Models/Vistoriador.php      # virou Colaborador
 rm -f  routes/api-whatsapp.php routes/console-checklist.php   # se existirem (arquivos antigos)
 ```
