@@ -22,7 +22,7 @@ class Colaborador extends Model
     protected function casts(): array
     {
         return [
-            'ativo' => 'boolean',
+            'ativo' => 'boolean', 
         ];
     }
 
