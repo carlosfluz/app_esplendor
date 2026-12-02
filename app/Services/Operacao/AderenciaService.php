@@ -103,7 +103,7 @@ class AderenciaService
         $todasLinhas = [];
 
         foreach (Turno::cases() as $turno) {
-            $operacao = $this->gerar($data, $turno);
+            $operacao = $this->gerar($data, $turno)->load('confirmadoPor');
 
             $partidas = Partida::realizadas()
                 ->with(['veiculo', 'colaborador'])
@@ -116,7 +116,10 @@ class AderenciaService
             $linhas = $operacao->contratos
                 ->sortBy(fn ($l) => [$l->contrato->ordem_relatorio, $l->contrato->rotulo()])
                 ->map(fn (OperacaoTurnoContrato $l) => [
+                    'id' => $l->id,
                     'contrato' => $l->contrato->rotulo(),
+                    'calculadas' => $l->realizadas_calculadas,
+                    'observacao' => $l->observacao,
                     'programadas' => $l->programadas,
                     'realizadas' => $l->realizadas,
                     'percentual' => $l->percentual(),
@@ -131,7 +134,11 @@ class AderenciaService
 
             $todasLinhas = [...$todasLinhas, ...$linhas];
             $turnos[$turno->value] = [
+                'id' => $operacao->id,
+                'rotulo' => $turno->rotulo(),
                 'status' => $operacao->status,
+                'confirmado_em' => $operacao->confirmado_em?->format('d/m H:i'),
+                'confirmado_por' => $operacao->confirmadoPor?->name,
                 'linhas' => $linhas,
                 'total' => Aderencia::total($linhas),
             ];

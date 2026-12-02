@@ -2,7 +2,9 @@
 
 namespace App\Enums;
 
-enum Turno: string
+use Filament\Support\Contracts\HasLabel;
+
+enum Turno: string implements HasLabel
 {
     case Manha = 'manha';
     case Tarde = 'tarde';
@@ -13,5 +15,10 @@ enum Turno: string
             self::Manha => 'Manhã',
             self::Tarde => 'Tarde',
         };
+    }
+
+    public function getLabel(): string
+    {
+        return $this->rotulo();
     }
 }
