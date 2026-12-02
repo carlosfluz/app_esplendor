@@ -134,3 +134,8 @@ Bot       → ✅ Partida encerrada · 40 km · 04:41 às 06:52
 - Contrato sem programação mostra "—" em vez de `#DIV/0!`.
 - O relatório também traz a frota: veículos ativos, alocados em contratos e em operação no dia.
 - Terminal: `php artisan operacao:aderencia 2026-11-19`.
+
+## Dez/2026: itens dos caminhões e aderência pelo WhatsApp
+
+- **Pipa e munck:** cada item é um grupo Conforme / Não conforme / Não se aplica, começa vazio e é obrigatório (campo `c_ID`). Respostas de Flows antigos (`nc_`/`na_`) continuam sendo aceitas.
+- **Perfil Administrador** em Colaboradores: quem tem esse perfil manda `hoje` (ou `aderencia`, `prod`, `ontem`, `19/11`) e recebe a aderência do dia com os dois turnos, a situação de cada contrato e a frota. Datas futuras são recusadas.

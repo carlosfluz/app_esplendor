@@ -110,6 +110,23 @@ class FlowResponseParser
 
     private function respostasConformidade(array $itens, array $resposta, array &$alertas): array
     {
+        // Formato atual: um campo por item, "c_ID" => conforme | nao_conforme | nao_aplicavel
+        if (array_filter(array_keys($resposta), fn ($k) => str_starts_with((string) $k, 'c_'))) {
+            $saida = [];
+            foreach ($itens as $id => $item) {
+                $valor = $resposta['c_'.$id] ?? null;
+                if (! isset(FlowJsonBuilder::OPCOES_CONFORMIDADE[$valor])) {
+                    $alertas[] = "Item \"{$item['descricao']}\" sem resposta válida.";
+
+                    continue;
+                }
+                $saida[] = ['item_id' => $id, 'valor' => $valor, 'nao_conforme' => $valor === 'nao_conforme'];
+            }
+
+            return $saida;
+        }
+
+        // Formato antigo (Flows publicados antes de dez/2026): marcava só as exceções.
         $naoConformes = [];
         $naoAplicaveis = [];
         foreach ($resposta as $chave => $valor) {

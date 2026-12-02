@@ -10,7 +10,7 @@ namespace App\Services\Checklist;
  *
  * Telas:
  *   DADOS        → cabeçalho do veículo, km, horímetro, combustível
- *   ITENS_A..    → itens do checklist (dropdown por item, ou checkboxes de NC / NA)
+ *   ITENS_A..    → itens do checklist (um grupo de opções por item)
  *   AVARIAS      → áreas x tipo (A P Q R T), observação e fotos das avarias
  *   FOTOS        → fotos obrigatórias do veículo (só câmera)
  *   ENVIO        → observações gerais e botão de enviar
@@ -194,42 +194,41 @@ class FlowJsonBuilder
         return $telas;
     }
 
+    /** Opções de cada item dos caminhões (mesmos ids gravados em checklist_respostas.valor). */
+    public const OPCOES_CONFORMIDADE = [
+        'conforme' => 'Conforme',
+        'nao_conforme' => 'Não conforme',
+        'nao_aplicavel' => 'Não se aplica',
+    ];
+
     /**
-     * Em vez de 3 botões por item (35 itens = 105 toques), o vistoriador marca só as exceções:
-     * o que estiver NÃO CONFORME e o que NÃO SE APLICA. O resto é registrado como conforme.
+     * Um grupo de opções por item (Conforme / Não conforme / Não se aplica),
+     * começando sem nada marcado e obrigatório: o vistoriador olha item por item.
      */
     private function telasConformidade(array $def): array
     {
+        $opcoes = [];
+        foreach (self::OPCOES_CONFORMIDADE as $id => $titulo) {
+            $opcoes[] = ['id' => $id, 'title' => $titulo];
+        }
+
         $telas = [];
         foreach ($this->blocos($def, self::ITENS_POR_TELA_CONFORMIDADE) as $n => [$titulo, $itens]) {
             $id = $this->idTelaItens($n);
-            $opcoes = array_map(fn ($item) => [
-                'id' => (string) $item['id'],
-                'title' => $this->cortar(trim(($item['codigo'] ? $item['codigo'].' ' : '').$item['rotulo_curto']), self::LIM_TITULO_OPCAO),
-                'description' => $this->cortar($item['descricao'], self::LIM_DESCRICAO_OPCAO),
-            ], $itens);
-
-            $campoNc = 'nc_'.($n + 1);
-            $campoNa = 'na_'.($n + 1);
             $filhos = [
-                ['type' => 'TextBody', 'text' => 'Marque só os itens com problema. Os itens não marcados serão registrados como CONFORME.'],
-                [
-                    'type' => 'CheckboxGroup',
-                    'name' => $campoNc,
-                    'label' => 'Itens NÃO conformes',
-                    'required' => false,
-                    'data-source' => $opcoes,
-                ],
-                [
-                    'type' => 'CheckboxGroup',
-                    'name' => $campoNa,
-                    'label' => 'Itens que NÃO se aplicam',
-                    'required' => false,
-                    'data-source' => array_map(fn ($o) => array_diff_key($o, ['description' => 1]), $opcoes),
-                ],
+                ['type' => 'TextBody', 'text' => 'Marque a situação de cada item. Todos são obrigatórios.'],
             ];
-            $this->ref($campoNc, $id, $campoNc);
-            $this->ref($campoNa, $id, $campoNa);
+            foreach ($itens as $item) {
+                $campo = 'c_'.$item['id'];
+                $filhos[] = [
+                    'type' => 'RadioButtonsGroup',
+                    'name' => $campo,
+                    'label' => $this->cortar(trim(($item['codigo'] ? $item['codigo'].' ' : '').$item['rotulo_curto']), self::LIM_LABEL_GRUPO),
+                    'required' => true,
+                    'data-source' => $opcoes,
+                ];
+                $this->ref($campo, $id, $campo);
+            }
             $telas[] = $this->tela($id, $titulo, $filhos);
         }
 

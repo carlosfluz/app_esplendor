@@ -38,7 +38,7 @@ class FlowChecklistTest extends TestCase
         return [
             'codigo' => 'caminhao_pipa', 'nome' => 'Caminhão pipa', 'tipo_avaliacao' => 'conformidade',
             'pede_km' => true, 'pede_horimetro' => true, 'pede_combustivel' => false, 'pede_avarias' => true,
-            'fotos_min' => 4, 'fotos_max' => 6, 'fotos_avaria_max' => 4,
+            'fotos_min' => 0, 'fotos_max' => 6, 'fotos_avaria_max' => 4,
             'secoes' => [['nome' => 'Itens internos', 'itens' => $itens]],
         ];
     }
@@ -49,7 +49,12 @@ class FlowChecklistTest extends TestCase
         $ids = array_column($flow['screens'], 'id');
 
         $this->assertSame(['DADOS', 'ITENS_A', 'ITENS_B', 'ITENS_C', 'AVARIAS', 'FOTOS', 'ENVIO'], $ids);
-        $this->assertCount(7, $flow['screens'][1]['layout']['children'][1]['data-source']);
+
+        $radios = array_filter($flow['screens'][1]['layout']['children'], fn ($c) => $c['type'] === 'RadioButtonsGroup');
+        $this->assertCount(7, $radios); // 21 itens em 3 telas de 7
+        $primeiro = reset($radios);
+        $this->assertTrue($primeiro['required']);
+        $this->assertSame(['conforme', 'nao_conforme', 'nao_aplicavel'], array_column($primeiro['data-source'], 'id'));
     }
 
     public function test_payload_final_referencia_todos_os_campos(): void
@@ -65,7 +70,18 @@ class FlowChecklistTest extends TestCase
         $this->assertArrayHasKey('combustivel', $payload);
     }
 
-    public function test_conformidade_nao_marcado_vira_conforme(): void
+    public function test_conformidade_um_campo_por_item(): void
+    {
+        $r = (new FlowResponseParser)->interpretar($this->defConformidade(3), [
+            'km' => '1000', 'c_101' => 'conforme', 'c_102' => 'nao_conforme', 'c_103' => 'nao_aplicavel',
+        ]);
+
+        $this->assertSame(['conforme', 'nao_conforme', 'nao_aplicavel'], array_column($r['respostas'], 'valor'));
+        $this->assertSame([false, true, false], array_column($r['respostas'], 'nao_conforme'));
+        $this->assertSame([], $r['alertas']);
+    }
+
+    public function test_conformidade_formato_antigo_nao_marcado_vira_conforme(): void
     {
         $r = (new FlowResponseParser)->interpretar($this->defConformidade(3), [
             'km' => '123.456', 'horimetro' => '1500,5',

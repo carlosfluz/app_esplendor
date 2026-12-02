@@ -57,12 +57,13 @@ class ColaboradorResource extends Resource
                 ->options([
                     Perfil::Vistoriador->value => 'Vistoriador (checklists)',
                     Perfil::Motorista->value => 'Motorista (quilometragem)',
+                    Perfil::Administrador->value => 'Administrador (recebe a aderência)',
                 ])
                 ->formatStateUsing(fn ($state) => array_values(array_filter((array) $state)))
                 ->dehydrateStateUsing(fn ($state) => array_values((array) $state))
                 ->required()
                 ->minItems(1)
-                ->columns(2)
+                ->columns(3)
                 ->columnSpanFull(),
             Select::make('contrato_id')
                 ->label('Rota / contrato padrão')

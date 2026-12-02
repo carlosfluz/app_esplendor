@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\Operacao\Aderencia;
+use App\Services\Operacao\AderenciaMensagem;
 use App\Services\Quilometragem\RegrasKm;
 use PHPUnit\Framework\TestCase;
 
@@ -51,5 +52,47 @@ class OperacaoRegrasTest extends TestCase
             ['programadas' => 0, 'realizadas' => 0],
         ]);
         $this->assertSame(['programadas' => 12, 'realizadas' => 11, 'percentual' => 91.7], $total);
+    }
+
+    public function test_comandos_de_aderencia(): void
+    {
+        $hoje = new \DateTimeImmutable('2026-12-02');
+        $d = fn (string $t) => AderenciaMensagem::interpretarComando($t, $hoje)?->format('Y-m-d');
+
+        $this->assertSame('2026-12-02', $d('hoje'));
+        $this->assertSame('2026-12-02', $d('Aderência'));
+        $this->assertSame('2026-12-02', $d('PROD'));
+        $this->assertSame('2026-12-01', $d('ontem'));
+        $this->assertSame('2026-11-19', $d('19/11'));
+        $this->assertSame('2026-11-19', $d('aderencia 19/11'));
+        $this->assertSame('2025-12-25', $d('25/12'));      // ainda não chegou neste ano → ano passado
+        $this->assertSame('2026-11-19', $d('19/11/26'));
+        $this->assertNull($d('oi'));
+        $this->assertNull($d('RRF0F70'));
+        $this->assertNull($d('456198'));
+        $this->assertNull($d('31/02'));
+    }
+
+    public function test_mensagem_de_aderencia(): void
+    {
+        $linha = fn ($c, $p, $r) => ['contrato' => $c, 'programadas' => $p, 'realizadas' => $r, 'percentual' => Aderencia::percentual($r, $p)];
+        $manha = [$linha('MOVO', 5, 4), $linha('PPL', 5, 5), $linha('ESPECIAL', 0, 0)];
+        $r = [
+            'turnos' => [
+                'manha' => ['rotulo' => 'Manhã', 'status' => 'confirmado', 'linhas' => $manha, 'total' => Aderencia::total($manha)],
+                'tarde' => ['rotulo' => 'Tarde', 'status' => 'aberto', 'linhas' => [], 'total' => Aderencia::total([])],
+            ],
+            'dia' => Aderencia::total($manha),
+            'frota' => ['ativa' => 40, 'alocada' => 30, 'em_operacao' => 9, 'percentual_alocada' => 75.0, 'percentual_em_operacao' => 22.5],
+        ];
+
+        $texto = AderenciaMensagem::formatar($r, new \DateTimeImmutable('2026-11-19'), false);
+
+        $this->assertStringContainsString('*Dia: 90%*', $texto);
+        $this->assertStringContainsString('⚠️ MOVO 4/5 (faltam 1)', $texto);
+        $this->assertStringContainsString('✅ PPL 5/5', $texto);
+        $this->assertStringContainsString('➖ ESPECIAL 0/0', $texto);
+        $this->assertStringContainsString('✅ confirmado', $texto);
+        $this->assertStringContainsString('Sem programação cadastrada.', $texto);
     }
 }

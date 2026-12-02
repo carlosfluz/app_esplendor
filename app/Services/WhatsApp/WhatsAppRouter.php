@@ -7,14 +7,18 @@ use App\Models\Colaborador;
 use App\Models\Veiculo;
 use App\Models\WhatsappMensagem;
 use App\Services\Checklist\ChecklistWhatsAppService;
+use App\Services\Operacao\AderenciaMensagem;
+use App\Services\Operacao\AderenciaService;
 use App\Services\Quilometragem\QuilometragemWhatsAppService;
 use App\Services\Quilometragem\RegrasKm;
+use Illuminate\Support\Carbon;
 
 /**
  * Porta de entrada de toda mensagem recebida:
  *  1. ignora webhook repetido
  *  2. identifica o colaborador pelo número
- *  3. encaminha conforme o perfil: vistoriador → checklist; motorista → quilometragem
+ *  3. encaminha conforme o perfil: vistoriador → checklist; motorista → quilometragem;
+ *     administrador → aderência do dia ("hoje", "ontem", "19/11")
  *
  * Quem tem os dois perfis, ao mandar a placa, escolhe: [Checklist] [Quilometragem].
  */
@@ -24,6 +28,7 @@ class WhatsAppRouter
         private readonly WhatsAppClient $whatsapp,
         private readonly ChecklistWhatsAppService $checklist,
         private readonly QuilometragemWhatsAppService $km,
+        private readonly AderenciaService $aderencia,
     ) {}
 
     public function tratarMensagem(array $mensagem): void
@@ -64,6 +69,13 @@ class WhatsAppRouter
 
     private function texto(Colaborador $c, string $texto): void
     {
+        if ($c->tem(Perfil::Administrador)
+            && ($data = AderenciaMensagem::interpretarComando($texto, today()->toDateTimeImmutable())) !== null) {
+            $this->enviarAderencia($c, $data);
+
+            return;
+        }
+
         if (Veiculo::parecePlaca($texto)) {
             $placa = Veiculo::normalizarPlaca($texto);
             $veiculo = Veiculo::where('placa', $placa)->where('ativo', true)->first();
@@ -136,6 +148,24 @@ class WhatsAppRouter
         }
     }
 
+    private function enviarAderencia(Colaborador $c, \DateTimeImmutable $data): void
+    {
+        $hoje = today()->toDateTimeImmutable();
+
+        if ($data > $hoje) {
+            $this->whatsapp->enviarTexto($c->whatsapp, 'Essa data ainda não chegou. Envie *hoje*, *ontem* ou uma data passada (ex.: 19/11).');
+
+            return;
+        }
+
+        $relatorio = $this->aderencia->relatorioDoDia(Carbon::instance($data));
+
+        $this->whatsapp->enviarTexto(
+            $c->whatsapp,
+            AderenciaMensagem::formatar($relatorio, $data, $data->format('Y-m-d') === $hoje->format('Y-m-d')),
+        );
+    }
+
     private function porPerfil(Colaborador $c, \Closure $vistoriador, \Closure $motorista, \Closure $ambos): void
     {
         $v = $c->tem(Perfil::Vistoriador);
@@ -158,8 +188,12 @@ class WhatsAppRouter
             $linhas[] = $p->km_inicial
                 ? "Você tem uma partida aberta no {$p->veiculo->placa} desde {$p->iniciada_em->format('H:i')}. Envie o *KM final* para encerrar."
                 : "Falta o *KM inicial* da partida no {$p->veiculo->placa}. Digite o número do painel.";
-        } else {
+        } elseif ($c->tem(Perfil::Vistoriador) || $c->tem(Perfil::Motorista)) {
             $linhas[] = 'Envie a *placa* do veículo (ex.: ABC1D23) para começar.';
+        }
+
+        if ($c->tem(Perfil::Administrador)) {
+            $linhas[] = 'Envie *hoje* para receber a aderência do dia (ou *ontem*, ou uma data como 19/11).';
         }
 
         $this->whatsapp->enviarTexto($c->whatsapp, implode("\n", $linhas));
