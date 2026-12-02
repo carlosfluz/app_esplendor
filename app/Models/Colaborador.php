@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Perfil;
 use App\Enums\StatusPartida;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -21,9 +22,35 @@ class Colaborador extends Model
     protected function casts(): array
     {
         return [
-            'perfis' => 'array',
             'ativo' => 'boolean',
         ];
+    }
+
+    /**
+     * Sempre uma lista: ["vistoriador","motorista"].
+     * Aceita o que estiver gravado como texto ("vistoriador" ou "vistoriador, motorista").
+     */
+    protected function perfis(): Attribute
+    {
+        $normalizar = function (mixed $valor): array {
+            if (is_string($valor)) {
+                $json = json_decode($valor, true);
+                $valor = json_last_error() === JSON_ERROR_NONE ? $json : $valor;
+            }
+            if (is_string($valor)) {
+                $valor = preg_split('/\s*[,;]\s*/', $valor);
+            }
+
+            return array_values(array_unique(array_filter(array_map(
+                fn ($p) => mb_strtolower(trim((string) $p)),
+                (array) $valor,
+            ))));
+        };
+
+        return Attribute::make(
+            get: fn ($valor) => $normalizar($valor),
+            set: fn ($valor) => json_encode($normalizar($valor)),
+        );
     }
 
     /** Guarda só dígitos, no formato do wa_id (55 + DDD + número). */
