@@ -22,7 +22,7 @@ class ChecklistResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
-    protected static ?string $recordTitleAttribute = 'Checklit';
+    protected static ?string $recordTitleAttribute = 'Checklist';
 
     public static function form(Schema $schema): Schema
     {
