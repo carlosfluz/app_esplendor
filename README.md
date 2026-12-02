@@ -37,7 +37,6 @@ Laravel     → grava respostas, avarias e baixa as fotos para o storage
    WHATSAPP_WABA_ID=
    WHATSAPP_APP_SECRET=
    WHATSAPP_VERIFY_TOKEN=     # qualquer string; a mesma do painel do webhook
-   WHATSAPP_FLOWS_RASCUNHO=true
    WHATSAPP_TESTE_NUMERO=5598XXXXXXXXX
    QUEUE_CONNECTION=database  # ou redis; o webhook depende da fila
    ```
@@ -55,7 +54,8 @@ Laravel     → grava respostas, avarias e baixa as fotos para o storage
    php artisan checklist:flow caminhao_pipa
    php artisan checklist:flow caminhao_munk
    ```
-   Em rascunho, o Flow só abre para números de teste do app. Quando estiver bom: `--publicar` e `WHATSAPP_FLOWS_RASCUNHO=false`.
+   Em rascunho, o Flow só abre para números de teste do app. Quando estiver bom: `--publicar`. O modo (rascunho ou publicado) é decidido por modelo, pelo `whatsapp_flow_status`; não há chave no `.env`.
+   Se a Meta recusar o JSON, o modelo fica `INVALIDO` e o bot avisa que o formulário não está configurado.
    Flow publicado não pode ser editado; se mudar um item no banco, rode o comando de novo e ele cria um Flow novo.
 6. Webhook no painel da Meta: `https://SEU_DOMINIO/api/whatsapp/webhook`, assinando o campo `messages`.
 7. Fila rodando: `php artisan queue:work` (supervisor em produção) e `schedule:run` no cron.
@@ -98,3 +98,40 @@ Se uma devolução aconteceu sem checklist, o sistema continua mostrando o veíc
 ## Fotos opcionais
 
 Desde a migration `2026_11_30_000001`, o padrão é `fotos_min = 0` em todos os modelos. Para exigir fotos em um modelo, ajuste `fotos_min` e gere o Flow de novo.
+
+## Usuários e perfis (dez/2026)
+
+| Perfil | Onde usa | Tabela |
+|---|---|---|
+| Vistoriador | WhatsApp: checklists de entrega/devolução | `colaboradores` (perfis contém `vistoriador`) |
+| Motorista | WhatsApp: controle de quilometragem | `colaboradores` (perfis contém `motorista`) |
+| Administrador | Painel web: cadastros, aderência, relatórios | `users` (`perfil = administrador`) |
+
+A tabela `vistoriadores` virou `colaboradores`. Uma pessoa pode ter os dois perfis; ao mandar a placa, ela escolhe entre [Checklist] e [Quilometragem]. O motorista tem uma rota/contrato padrão (`colaboradores.contrato_id`), que vai para as partidas.
+
+## Controle de quilometragem (motorista)
+
+```
+Motorista → "RRF0F70"
+Bot       → lista: Entrada / Rota interna / Saída / Rota turno / Outro
+Motorista → Entrada
+Bot       → "Digite o KM inicial" + [Usar 456.198]   (último km do veículo)
+Motorista → toca ou digita
+Bot       → 🟢 Partida aberta #31 · 04:41
+...
+Motorista → "456238"
+Bot       → ✅ Partida encerrada · 40 km · 04:41 às 06:52
+```
+
+- Uma linha do papel = uma `partida`. Horários do servidor.
+- Validações: o km inicial não pode ser menor que o último do veículo; o km final precisa ser maior que o inicial e ter no máximo 800 km de diferença. Um salto maior que 30 km desde o último registro gera um alerta na partida.
+- Não deixa abrir duas partidas ao mesmo tempo, nem usar um veículo com partida aberta de outro motorista.
+- `tipos_servico.turno` diz onde a partida conta na aderência: Entrada → manhã, Saída → tarde.
+
+## Aderência (administrador)
+
+- `contrato_programacoes`: partidas programadas por contrato e turno (fixas). O `OperacaoSeeder` carrega os números da planilha de 19/11.
+- Realizadas = partidas abertas ou fechadas no dia, no turno, por contrato, preenchidas automaticamente. O administrador pode ajustar e depois **confirma** o turno. Turno confirmado não muda mais sozinho.
+- Contrato sem programação mostra "—" em vez de `#DIV/0!`.
+- O relatório também traz a frota: veículos ativos, alocados em contratos e em operação no dia.
+- Terminal: `php artisan operacao:aderencia 2026-11-19`.

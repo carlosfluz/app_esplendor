@@ -53,6 +53,35 @@ class WhatsAppClient
         ]);
     }
 
+    /**
+     * Lista de opções (até 10 linhas). Títulos com no máximo 24 caracteres.
+     *
+     * @param  array<string, array{0: string, 1?: string}>  $linhas  id => [título, descrição opcional]
+     */
+    public function enviarLista(string $para, string $corpo, string $textoBotao, array $linhas, string $tituloSecao = 'Opções'): ?string
+    {
+        $rows = [];
+        foreach (array_slice($linhas, 0, 10, true) as $id => $linha) {
+            $row = ['id' => (string) $id, 'title' => mb_substr($linha[0], 0, 24)];
+            if (! empty($linha[1])) {
+                $row['description'] = mb_substr($linha[1], 0, 72);
+            }
+            $rows[] = $row;
+        }
+
+        return $this->enviar($para, [
+            'type' => 'interactive',
+            'interactive' => [
+                'type' => 'list',
+                'body' => ['text' => $corpo],
+                'action' => [
+                    'button' => mb_substr($textoBotao, 0, 20),
+                    'sections' => [['title' => mb_substr($tituloSecao, 0, 24), 'rows' => $rows]],
+                ],
+            ],
+        ]);
+    }
+
     /** Mensagem que abre o Flow já na tela inicial, com os dados do veículo preenchidos. */
     public function enviarFlow(
         string $para,

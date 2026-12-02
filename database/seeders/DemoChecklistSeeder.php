@@ -5,7 +5,7 @@ namespace Database\Seeders;
 use App\Models\ChecklistModelo;
 use App\Models\Empresa;
 use App\Models\Veiculo;
-use App\Models\Vistoriador;
+use App\Models\Colaborador;
 use Illuminate\Database\Seeder;
 
 /**
@@ -36,7 +36,10 @@ class DemoChecklistSeeder extends Seeder
         }
 
         if ($numero = env('WHATSAPP_TESTE_NUMERO')) {
-            Vistoriador::updateOrCreate(['whatsapp' => $numero], ['nome' => 'Vistoriador teste']);
+            Colaborador::updateOrCreate(['whatsapp' => $numero], [
+                'nome' => 'Colaborador teste',
+                'perfis' => ['vistoriador', 'motorista'], // os dois, para testar os dois fluxos
+            ]);
         }
     }
 }

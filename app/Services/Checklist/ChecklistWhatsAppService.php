@@ -8,18 +8,18 @@ use App\Jobs\BaixarFotoChecklist;
 use App\Models\Checklist;
 use App\Models\ChecklistAvaria;
 use App\Models\Veiculo;
-use App\Models\Vistoriador;
+use App\Models\Colaborador;
 use App\Models\WhatsappMensagem;
 use App\Services\WhatsApp\WhatsAppClient;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Conversa do checklist no WhatsApp:
+ * Conversa do checklist no WhatsApp (a identificação de quem escreveu fica no WhatsAppRouter):
  *
  *   vistoriador: "ABC1D23"
- *   bot:         [Entrega] [Devolução]
- *   vistoriador: toca em "Entrega"
+ *   bot:         situação do veículo + [Registrar entrega] ou [Registrar devolução]
+ *   vistoriador: toca no botão
  *   bot:         mensagem com botão "Abrir checklist" (Flow)
  *   vistoriador: preenche e envia
  *   bot:         resumo com protocolo e itens não conformes
@@ -33,62 +33,10 @@ class ChecklistWhatsAppService
         private readonly FlowResponseParser $parser,
     ) {}
 
-    public function tratarMensagem(array $mensagem): void
+    /** Ponto de entrada: o vistoriador enviou a placa (o roteador já localizou o veículo). */
+    public function iniciar(Colaborador $vistoriador, Veiculo $veiculo): void
     {
-        if (! WhatsappMensagem::registrarEntrada($mensagem)) {
-            return; // webhook repetido
-        }
-
-        try {
-            $this->processar($mensagem);
-        } catch (\Throwable $e) {
-            // Libera a mensagem para a próxima tentativa do job.
-            WhatsappMensagem::where('wa_message_id', $mensagem['id'])->delete();
-            throw $e;
-        }
-    }
-
-    private function processar(array $mensagem): void
-    {
-        $de = $mensagem['from'];
-        $vistoriador = Vistoriador::porWaId($de);
-
-        if (! $vistoriador) {
-            $this->whatsapp->enviarTexto($de, 'Este número não está autorizado a registrar checklists. Fale com a administração da Esplendor.');
-
-            return;
-        }
-
-        match ($mensagem['type']) {
-            'text' => $this->tratarTexto($vistoriador, trim($mensagem['text']['body'] ?? '')),
-            'interactive' => $this->tratarInterativo($vistoriador, $mensagem),
-            'image', 'video', 'document' => $this->whatsapp->enviarTexto($de, 'As fotos devem ser tiradas dentro do formulário do checklist. Envie a placa do veículo para começar.'),
-            default => $this->enviarAjuda($vistoriador),
-        };
-    }
-
-    // -------------------------------------------------------------- conversa
-
-    private function tratarTexto(Vistoriador $vistoriador, string $texto): void
-    {
-        if (Veiculo::parecePlaca($texto)) {
-            $this->perguntarTipo($vistoriador, Veiculo::normalizarPlaca($texto));
-
-            return;
-        }
-
-        $this->enviarAjuda($vistoriador);
-    }
-
-    private function perguntarTipo(Vistoriador $vistoriador, string $placa): void
-    {
-        $veiculo = Veiculo::where('placa', $placa)->where('ativo', true)->first();
-
-        if (! $veiculo) {
-            $this->whatsapp->enviarTexto($vistoriador->whatsapp, "Não encontrei a placa {$placa}. Confira e envie de novo.");
-
-            return;
-        }
+        $placa = $veiculo->placa;
         if (! $veiculo->modeloChecklist?->whatsapp_flow_id
             || ! in_array($veiculo->modeloChecklist->whatsapp_flow_status, ['DRAFT', 'PUBLISHED'], true)) {
             $this->whatsapp->enviarTexto($vistoriador->whatsapp, "O veículo {$placa} ainda não tem formulário de checklist configurado. Avise a administração.");
@@ -127,27 +75,19 @@ class ChecklistWhatsAppService
         return "🅿️ *Disponível* · devolvido em {$quando}".($quem ? " por {$quem}" : '')." · protocolo #{$ultimo->id}";
     }
 
-    private function tratarInterativo(Vistoriador $vistoriador, array $mensagem): void
+    /** Botões "tipo:entrega:ID" / "tipo:devolucao:ID". Retorna false se o id não é deste fluxo. */
+    public function tratarBotao(Colaborador $vistoriador, string $id): bool
     {
-        $interativo = $mensagem['interactive'];
-
-        if ($interativo['type'] === 'button_reply'
-            && preg_match('/^tipo:(entrega|devolucao):(\d+)$/', $interativo['button_reply']['id'], $m)) {
-            $this->abrirChecklist($vistoriador, (int) $m[2], TipoChecklist::from($m[1]));
-
-            return;
+        if (! preg_match('/^tipo:(entrega|devolucao):(\d+)$/', $id, $m)) {
+            return false;
         }
 
-        if ($interativo['type'] === 'nfm_reply') {
-            $this->receberFormulario($vistoriador, $mensagem);
+        $this->abrirChecklist($vistoriador, (int) $m[2], TipoChecklist::from($m[1]));
 
-            return;
-        }
-
-        $this->enviarAjuda($vistoriador);
+        return true;
     }
 
-    private function abrirChecklist(Vistoriador $vistoriador, int $veiculoId, TipoChecklist $tipo): void
+    private function abrirChecklist(Colaborador $vistoriador, int $veiculoId, TipoChecklist $tipo): void
     {
         $veiculo = Veiculo::with('modeloChecklist')->findOrFail($veiculoId);
         $modelo = $veiculo->modeloChecklist;
@@ -219,7 +159,7 @@ class ChecklistWhatsAppService
 
     // ---------------------------------------------------------- formulário
 
-    private function receberFormulario(Vistoriador $vistoriador, array $mensagem): void
+    public function receberFormulario(Colaborador $vistoriador, array $mensagem): void
     {
         $resposta = json_decode($mensagem['interactive']['nfm_reply']['response_json'] ?? '{}', true) ?: [];
         $token = $resposta['flow_token'] ?? null;
@@ -352,14 +292,6 @@ class ChecklistWhatsAppService
         $linhas[] = $dados['fotos'] ? count($dados['fotos']).' foto(s) recebida(s).' : 'Sem fotos.';
 
         return implode("\n", $linhas);
-    }
-
-    private function enviarAjuda(Vistoriador $vistoriador): void
-    {
-        $this->whatsapp->enviarTexto(
-            $vistoriador->whatsapp,
-            "Olá, {$vistoriador->nome}! Para fazer um checklist, envie a *placa* do veículo (ex.: ABC1D23).",
-        );
     }
 
     /** Marca como expirados os checklists abertos e nunca enviados. Agende a cada 15 minutos. */

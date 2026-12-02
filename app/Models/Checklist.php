@@ -60,7 +60,7 @@ class Checklist extends Model
 
     public function vistoriador(): BelongsTo
     {
-        return $this->belongsTo(Vistoriador::class);
+        return $this->belongsTo(Colaborador::class, 'vistoriador_id');
     }
 
     public function respostas(): HasMany

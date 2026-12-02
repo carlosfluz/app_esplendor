@@ -2,7 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Services\Checklist\ChecklistWhatsAppService;
+use App\Services\WhatsApp\WhatsAppRouter;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +22,7 @@ class ProcessarWebhookWhatsApp implements ShouldQueue
 
     public function __construct(public array $payload) {}
 
-    public function handle(ChecklistWhatsAppService $servico): void
+    public function handle(WhatsAppRouter $servico): void
     {
         foreach ($this->payload['entry'] ?? [] as $entrada) {
             foreach ($entrada['changes'] ?? [] as $mudanca) {
