@@ -49,16 +49,8 @@ class QuilometragemWhatsAppService
         }
         $andamento?->update(['status' => StatusPartida::Cancelada]); // escolha anterior sem km
 
-        $ocupado = Partida::where('veiculo_id', $veiculo->id)
-            ->where('status', StatusPartida::Aberta)
-            ->where('colaborador_id', '!=', $motorista->id)
-            ->with('colaborador')
-            ->first();
-        if ($ocupado) {
-            $this->whatsapp->enviarTexto(
-                $motorista->whatsapp,
-                "O {$veiculo->placa} está com partida aberta por {$ocupado->colaborador->nome} desde {$ocupado->iniciada_em->format('d/m H:i')}. Ele precisa encerrar antes, ou a administração pode fechar pelo painel.",
-            );
+        if ($ocupado = $this->partidaDeOutro($motorista->id, $veiculo->id)) {
+            $this->avisarOcupado($motorista, $veiculo, $ocupado);
 
             return;
         }
@@ -91,6 +83,13 @@ class QuilometragemWhatsAppService
         // Lista antiga tocada com uma partida aberta: não abre outra.
         if ($motorista->partidaEmAndamento()?->status === StatusPartida::Aberta) {
             $this->iniciar($motorista, $veiculo);
+
+            return true;
+        }
+
+        // Outro motorista pode ter aberto o veículo depois que a lista foi enviada.
+        if ($ocupado = $this->partidaDeOutro($motorista->id, $veiculo->id)) {
+            $this->avisarOcupado($motorista, $veiculo, $ocupado);
 
             return true;
         }
@@ -179,10 +178,35 @@ class QuilometragemWhatsAppService
 
     // ------------------------------------------------------------------------
 
+    /** Partida aberta neste veículo por outro motorista, se houver. */
+    private function partidaDeOutro(int $motoristaId, int $veiculoId): ?Partida
+    {
+        return Partida::where('veiculo_id', $veiculoId)
+            ->where('status', StatusPartida::Aberta)
+            ->where('colaborador_id', '!=', $motoristaId)
+            ->with('colaborador')
+            ->first();
+    }
+
+    private function avisarOcupado(Colaborador $motorista, Veiculo $veiculo, Partida $ocupado): void
+    {
+        $this->whatsapp->enviarTexto(
+            $motorista->whatsapp,
+            "O {$veiculo->placa} está com partida aberta por {$ocupado->colaborador->nome} desde {$ocupado->iniciada_em->format('d/m H:i')}. Ela precisa ser encerrada antes, ou a administração pode fechar pelo painel. Depois, envie a *placa* de novo.",
+        );
+    }
+
     private function abrir(Colaborador $motorista, Partida $partida, int $km): void
     {
         $resultado = DB::transaction(function () use ($partida, $km) {
             Veiculo::whereKey($partida->veiculo_id)->lockForUpdate()->first();
+
+            // Conferência que vale: com o veículo travado, só o primeiro consegue abrir.
+            if ($ocupado = $this->partidaDeOutro($partida->colaborador_id, $partida->veiculo_id)) {
+                $partida->update(['status' => StatusPartida::Cancelada]);
+
+                return ['erro' => null, 'alertas' => [], 'ocupado' => $ocupado];
+            }
 
             $validacao = RegrasKm::validarInicial($km, Partida::ultimoKmDoVeiculo($partida->veiculo_id, exceto: $partida->id));
             if ($validacao['erro']) {
@@ -200,6 +224,12 @@ class QuilometragemWhatsAppService
 
             return $validacao;
         });
+
+        if (isset($resultado['ocupado'])) {
+            $this->avisarOcupado($motorista, $partida->veiculo, $resultado['ocupado']);
+
+            return;
+        }
 
         if ($resultado['erro']) {
             $this->whatsapp->enviarTexto($motorista->whatsapp, $resultado['erro']);

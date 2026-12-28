@@ -9,6 +9,7 @@ use App\Filament\Admin\Resources\Partidas\Pages\EditPartida;
 use App\Filament\Admin\Resources\Partidas\Pages\ListPartidas;
 use App\Models\Partida;
 use BackedEnum;
+use Closure;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
@@ -17,6 +18,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
@@ -48,7 +50,8 @@ class PartidaResource extends Resource
             Section::make('Partida')
                 ->schema([
                     Select::make('colaborador_id')->label('Motorista')->relationship('colaborador', 'nome')->searchable()->preload()->required(),
-                    Select::make('veiculo_id')->label('Veículo')->relationship('veiculo', 'placa')->searchable()->preload()->required(),
+                    Select::make('veiculo_id')->label('Veículo')->relationship('veiculo', 'placa')->searchable()->preload()->required()
+                        ->rule(fn (Get $get, ?Partida $record): Closure => self::veiculoSemOutraAberta($get('status'), $record)),
                     Select::make('tipo_servico_id')->label('Serviço')->relationship('tipoServico', 'nome')->required(),
                     Select::make('contrato_id')->label('Contrato')->relationship('contrato', 'nome')->searchable()->preload(),
                     DatePicker::make('data_operacao')->label('Data')->required(),
@@ -66,6 +69,28 @@ class PartidaResource extends Resource
                 ])
                 ->columns(2),
         ]);
+    }
+
+    /** Mesma regra do WhatsApp: um veículo só pode ter uma partida aberta. */
+    private static function veiculoSemOutraAberta(StatusPartida|string|null $status, ?Partida $record): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($status, $record): void {
+            $status = is_string($status) ? StatusPartida::tryFrom($status) : $status;
+            if ($status !== StatusPartida::Aberta) {
+                return;
+            }
+
+            $outra = Partida::with('colaborador')
+                ->where('veiculo_id', $value)
+                ->where('status', StatusPartida::Aberta)
+                ->when($record, fn (Builder $q) => $q->whereKeyNot($record->getKey()))
+                ->first();
+
+            if ($outra) {
+                $desde = $outra->iniciada_em ? " desde {$outra->iniciada_em->format('d/m H:i')}" : '';
+                $fail("Este veículo já tem a partida #{$outra->id} aberta por {$outra->colaborador->nome}{$desde}. Encerre-a antes.");
+            }
+        };
     }
 
     public static function table(Table $table): Table
