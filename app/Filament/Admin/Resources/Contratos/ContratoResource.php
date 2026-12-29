@@ -72,6 +72,7 @@ class ContratoResource extends Resource
                 ->description('Quantas partidas o contrato tem em cada turno. É a base da aderência.')
                 ->schema([
                     Repeater::make('programacoes')
+                        ->label('Programações')
                         ->hiddenLabel()
                         ->relationship()
                         ->schema([
@@ -87,6 +88,7 @@ class ContratoResource extends Resource
             Section::make('Veículos alocados')
                 ->schema([
                     Select::make('veiculos')
+                        ->label('Veículos')
                         ->hiddenLabel()
                         ->relationship('veiculos', 'placa')
                         ->multiple()
