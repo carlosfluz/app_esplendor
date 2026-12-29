@@ -12,6 +12,8 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Support\Enums\Width;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -19,12 +21,20 @@ class ListPartidas extends ListRecords
 {
     protected static string $resource = PartidaResource::class;
 
+    /** Usa toda a largura da tela: a tabela tem muitas informações. */
+    protected Width|string|null $maxContentWidth = Width::Full;
+
     protected function getHeaderActions(): array
     {
         return [
             $this->relatorioAction(),
             CreateAction::make(),
         ];
+    }
+
+    public function getFooter(): ?View
+    {
+        return view('filament.pages.partials.partidas-compacta');
     }
 
     private function relatorioAction(): Action

@@ -20,6 +20,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\TextSize;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -98,21 +99,24 @@ class PartidaResource extends Resource
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['colaborador', 'veiculo', 'tipoServico', 'contrato']))
             ->columns([
-                TextColumn::make('id')->label('#')->sortable(),
-                TextColumn::make('data_operacao')->label('Data')->date('d/m/Y')->sortable(),
-                TextColumn::make('colaborador.nome')->label('Motorista')->searchable(),
-                TextColumn::make('veiculo.placa')->label('Placa')->searchable(),
-                TextColumn::make('tipoServico.nome')->label('Serviço'),
-                TextColumn::make('contrato.nome')->label('Contrato')->placeholder('—'),
-                TextColumn::make('km_inicial')->label('KM inicial')->numeric(thousandsSeparator: '.'),
-                TextColumn::make('iniciada_em')->label('Início')->dateTime('H:i'),
-                TextColumn::make('km_final')->label('KM final')->numeric(thousandsSeparator: '.')->placeholder('—'),
-                TextColumn::make('encerrada_em')->label('Fim')->dateTime('H:i')->placeholder('—'),
-                TextColumn::make('km_rodados')->label('Rodados')->numeric(thousandsSeparator: '.')
+                // Informações relacionadas dividem a mesma célula para a tabela caber na tela sem rolagem lateral.
+                TextColumn::make('data_operacao')->label('Data')->date('d/m/Y')->sortable()
+                    ->description(fn (Partida $record) => "#{$record->id}"),
+                TextColumn::make('colaborador.nome')->label('Motorista')->searchable()->wrap()
+                    ->description(fn (Partida $record) => $record->contrato?->nome),
+                TextColumn::make('veiculo.placa')->label('Veículo')->searchable()
+                    ->description(fn (Partida $record) => $record->tipoServico?->nome),
+                TextColumn::make('km_inicial')->label('KM inicial')->numeric(thousandsSeparator: '.')->placeholder('—')
+                    ->description(fn (Partida $record) => $record->iniciada_em?->format('H:i')),
+                TextColumn::make('km_final')->label('KM final')->numeric(thousandsSeparator: '.')->placeholder('—')
+                    ->description(fn (Partida $record) => $record->encerrada_em?->format('H:i')),
+                TextColumn::make('km_rodados')->label('Rodados')->numeric(thousandsSeparator: '.')->placeholder('—')
                     ->summarize(Sum::make()->label('Total')),
-                TextColumn::make('status')->badge(),
-                TextColumn::make('alertas')->listWithLineBreaks()->color('warning')->placeholder('—')->toggleable(),
+                TextColumn::make('status')->label('Situação')->badge(),
+                TextColumn::make('alertas')->listWithLineBreaks()->wrap()->size(TextSize::ExtraSmall)
+                    ->color('warning')->placeholder('—')->toggleable(),
             ])
+            ->stackedOnMobile()
             ->defaultSort('id', 'desc')
             ->filters([
                 Filter::make('periodo')
@@ -135,7 +139,7 @@ class PartidaResource extends Resource
                         false: fn (Builder $query) => $query->whereNull('alertas'),
                     ),
             ])
-            ->recordActions([EditAction::make()]);
+            ->recordActions([EditAction::make()->iconButton()]);
     }
 
     public static function getPages(): array
