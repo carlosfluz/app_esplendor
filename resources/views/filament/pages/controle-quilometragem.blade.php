@@ -24,6 +24,7 @@
             .fi-main { padding: 0 !important; }
         }
     </style>
+    @include('filament.pages.partials.impressao')
 
     <div class="ck-filtros ck-nao-imprimir">
         <div class="ck-campos">

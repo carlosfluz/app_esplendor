@@ -40,6 +40,7 @@
             .ad-input { border: 0; }
         }
     </style>
+    @include('filament.pages.partials.impressao')
 
     <div class="ad-barra ad-nao-imprimir">
         <div class="ad-nav">
